@@ -122,6 +122,10 @@ const localGrids = (() => {
       try { overview=await load(kind); } catch { missing=true; }
     }
     if (id!==generation) return;
+    if (!overview && !blocks.some(Boolean)) {
+      caption.textContent='图层加载失败，请移动地图重试';
+      return;
+    }
     canvas.hidden=false;
     draw(kind,blocks,overview);
     const detail = detailed && !missing && !overview;

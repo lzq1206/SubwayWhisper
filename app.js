@@ -249,8 +249,9 @@ function searchHeatmapBounds(bounds,pageIndex) {
 async function searchViewportHeatmapPoints(requestId, publish) {
   const bounds=map.getBounds();
   const sw=bounds.getSouthWest(), ne=bounds.getNorthEast();
-  const cols=Math.max(2,Math.min(4,Math.ceil(map.getSize().width/420)));
-  const rows=Math.max(2,Math.min(4,Math.ceil(map.getSize().height/420)));
+  const viewport=document.getElementById('map');
+  const cols=Math.max(2,Math.min(4,Math.ceil(viewport.clientWidth/420)));
+  const rows=Math.max(2,Math.min(4,Math.ceil(viewport.clientHeight/420)));
   const west=sw.getLng(), south=sw.getLat();
   const dx=(ne.getLng()-west)/cols, dy=(ne.getLat()-south)/rows;
   const queue=[];
