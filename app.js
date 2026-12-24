@@ -3,38 +3,8 @@
 const VALHALLA_ISOCHRONE_URL = 'https://valhalla1.openstreetmap.de/isochrone';
 const VALHALLA_CLIENT_ID = 'https://lzq1206.github.io/SubwayWhisper/';
 const HERITAGE_SITES_URL = 'data/national-key-cultural-sites.json';
-const WORLDPOP_IMAGE_SERVICE = 'https://worldpop.arcgis.com/arcgis/rest/services/WorldPop_Population_Density_100m/ImageServer/exportImage';
 const WORLDPOP_TOTAL_POPULATION_STATS_SERVICE = 'https://worldpop.arcgis.com/arcgis/rest/services/WorldPop_Total_Population_100m/ImageServer/computeStatisticsHistograms';
 const WORLDPOP_DATA_YEAR = 2020;
-const WORLDPOP_RENDERING_RULE = {
-  rasterFunction: 'Colormap',
-  rasterFunctionArguments: {
-    Colormap: [
-      [0, 0, 0, 0],
-      [1, 217, 236, 255],
-      [2, 190, 223, 255],
-      [3, 168, 226, 240],
-      [4, 167, 228, 208],
-      [5, 190, 230, 182],
-      [6, 223, 233, 159],
-      [7, 244, 232, 155],
-      [8, 249, 206, 159],
-      [9, 245, 176, 160],
-      [10, 237, 146, 152],
-      [11, 229, 111, 123],
-    ],
-    Raster: {
-      rasterFunction: 'Remap',
-      rasterFunctionArguments: {
-        InputRanges: [0, 1, 1, 10, 10, 50, 50, 150, 150, 500, 500, 2000, 2000, 10000, 10000, 20000, 20000, 30000, 30000, 40000, 40000, 50000, 50000, 10000000],
-        OutputValues: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
-        Raster: '$$',
-      },
-      outputPixelType: 'U8',
-    },
-  },
-  outputPixelType: 'U8',
-};
 const BLUE = '#2864e8';
 const BLUE_HEX = '2864e8';
 const LAYER_OPACITIES = [0.31, 0.24, 0.18, 0.145, 0.12, 0.095, 0.075, 0.055];
@@ -69,7 +39,6 @@ let activeController = null;
 let poiHeatmapLayer = null;
 let poiHeatmapRefreshTimer = null;
 let poiHeatmapRequestId = 0;
-let worldPopLayer = null;
 let heritageSites = null;
 let heritageLoadPromise = null;
 let heritageBatchLabels = [];
@@ -150,6 +119,9 @@ function initializeMap() {
     const [lng, lat] = gcj02ToWgs84(point[0], point[1]);
     placeOrigin({ lat, lng });
   });
+  for (const event of ['movestart','mapmove','moveend','zoomchange','zoomend','resize']) {
+    map.on(event,localGrids.schedule);
+  }
   map.on('moveend', scheduleHeritageRender);
   map.on('moveend', schedulePoiHeatmapRefresh);
   map.on('zoomchange', schedulePoiHeatmapRefresh);
@@ -261,10 +233,10 @@ function schedulePoiHeatmapRefresh() {
   poiHeatmapRefreshTimer = window.setTimeout(() => void setPoiHeatmapEnabled(true), 600);
 }
 
-function searchHeatmapBounds(bounds) {
+function searchHeatmapBounds(bounds,pageIndex) {
   return new Promise((resolve, reject) => {
     const timeout = window.setTimeout(() => reject(new Error('高德热力图查询超时，请移动地图重试')), 12000);
-    const search = new AMap.PlaceSearch({ type: '公园', pageSize: 50, pageIndex: 1, extensions: 'base', showCover: false });
+    const search = new AMap.PlaceSearch({ type: '公园', pageSize: 50, pageIndex, extensions: 'base', showCover: false });
     search.searchInBounds('公园', bounds, (status, result) => {
       window.clearTimeout(timeout);
       if (status === 'no_data') resolve({ pois: [], count: 0 });
@@ -274,110 +246,93 @@ function searchHeatmapBounds(bounds) {
   });
 }
 
-async function searchViewportHeatmapPoints(requestId) {
-  const bounds = map.getBounds();
-  const sw = bounds.getSouthWest();
-  const ne = bounds.getNorthEast();
-  const midLng = (sw.getLng() + ne.getLng()) / 2;
-  const midLat = (sw.getLat() + ne.getLat()) / 2;
-  const points = new Map();
-  let successfulCells = 0;
-  let lastError = null;
-  // Split the viewport so a dense city center cannot consume the entire result limit.
-  for (const [west, east] of [[sw.getLng(), midLng], [midLng, ne.getLng()]]) {
-    for (const [south, north] of [[sw.getLat(), midLat], [midLat, ne.getLat()]]) {
-      const cell = new AMap.Bounds([west, south], [east, north]);
-      if (requestId !== poiHeatmapRequestId) return [];
-      try {
-        const result = await searchHeatmapBounds(cell);
-        successfulCells++;
-        for (const poi of result.pois || []) {
-          const location = poi.location;
-          const lng = Number(location?.getLng?.() ?? location?.lng);
-          const lat = Number(location?.getLat?.() ?? location?.lat);
-          if (Number.isFinite(lng) && Number.isFinite(lat)) {
-            points.set(poi.id || lng + ',' + lat, { lng, lat, count: 1 });
-          }
-        }
-      } catch (error) {
-        lastError = error;
-      }
-    }
+async function searchViewportHeatmapPoints(requestId, publish) {
+  const bounds=map.getBounds();
+  const sw=bounds.getSouthWest(), ne=bounds.getNorthEast();
+  const cols=Math.max(2,Math.min(4,Math.ceil(map.getSize().width/420)));
+  const rows=Math.max(2,Math.min(4,Math.ceil(map.getSize().height/420)));
+  const west=sw.getLng(), south=sw.getLat();
+  const dx=(ne.getLng()-west)/cols, dy=(ne.getLat()-south)/rows;
+  const queue=[];
+  for (let i=0;i<cols;i++) for (let j=0;j<rows;j++) {
+    const cell=new AMap.Bounds([west+i*dx,south+j*dy],[west+(i+1)*dx,south+(j+1)*dy]);
+    queue.push({cell,page:1});
   }
-  if (!successfulCells && lastError) throw lastError;
-  return [...points.values()];
+  const points=new Map();
+  let successes=0, failed=0, limited=false, lastError;
+  // Visit every region before spending more queries on dense areas.
+  for (let n=0;queue.length && n<48;n++) {
+    if (requestId!==poiHeatmapRequestId) return;
+    const {cell,page,firstSize}=queue.shift();
+    try {
+      const result=await searchHeatmapBounds(cell,page);
+      if (requestId!==poiHeatmapRequestId) return;
+      successes++;
+      const pois=result.pois || [];
+      let added=0;
+      for (const poi of pois) {
+        const location=poi.location;
+        const lng=Number(location?.getLng?.() ?? location?.lng);
+        const lat=Number(location?.getLat?.() ?? location?.lat);
+        const key=poi.id || lng+','+lat;
+        if (!Number.isFinite(lng) || !Number.isFinite(lat) || points.has(key)) continue;
+        points.set(key,{lng,lat,count:1});
+        added++;
+      }
+      const size=firstSize || Number(result.pageSize) || pois.length;
+      const more=Number(result.count)>page*size || (!result.count && pois.length===50);
+      if (more && added && page<8) queue.push({cell,page:page+1,firstSize:size});
+      else if (more) limited=true;
+      if (added && (n===0 || n%3===2)) publish([...points.values()]);
+    } catch (error) {
+      failed++;
+      lastError=error;
+    }
+    if (queue.length) await new Promise(resolve=>setTimeout(resolve,180));
+  }
+  if (!successes && lastError) throw lastError;
+  return {points:[...points.values()],failed,limited:limited || queue.length>0};
 }
 
 async function setPoiHeatmapEnabled(enabled) {
   if (!map) return;
   window.clearTimeout(poiHeatmapRefreshTimer);
-  const requestId = ++poiHeatmapRequestId;
+  const requestId=++poiHeatmapRequestId;
   if (!enabled) {
     poiHeatmapLayer?.hide();
     return;
   }
   try {
-    await loadAmapPlugins(['AMap.Heatmap', 'AMap.PlaceSearch']);
-    if (requestId !== poiHeatmapRequestId || activeOverlay !== 'heatmap') return;
-    const points = await searchViewportHeatmapPoints(requestId);
-    if (requestId !== poiHeatmapRequestId || activeOverlay !== 'heatmap') return;
+    await loadAmapPlugins(['AMap.Heatmap','AMap.PlaceSearch']);
+    if (requestId!==poiHeatmapRequestId) return;
     if (!poiHeatmapLayer) {
-      poiHeatmapLayer = new AMap.Heatmap(map, { radius: 25, opacity: [0, 0.8], zooms: [3, 20], zIndex: 28 });
+      poiHeatmapLayer=new AMap.Heatmap(map,{radius:25,opacity:[0,0.8],zooms:[3,20],zIndex:28});
     }
-    poiHeatmapLayer.setDataSet({ data: points, max: 10 });
-    poiHeatmapLayer.show();
-    showToast(points.length ? '高德热力图已更新：当前视野 ' + points.length + ' 个 POI（最多采样 200 个）' : '当前视野没有可绘制的公园 POI');
+    const publish=points=>{
+      poiHeatmapLayer.setDataSet({data:points,max:Math.max(2,Math.min(10,Math.ceil(points.length/100)))});
+      poiHeatmapLayer.show();
+    };
+    const result=await searchViewportHeatmapPoints(requestId,publish);
+    if (requestId!==poiHeatmapRequestId || !result) return;
+    const {points,failed,limited}=result;
+    publish(points);
+    let message=points.length ? '公园热力图 · '+points.length+' 个采样点' : '当前视野未查到公园';
+    if (failed) message+=' · '+failed+' 次查询失败';
+    if (limited) message+=' · 结果有截断，放大地图可细看';
+    showToast(message);
   } catch (error) {
-    if (requestId !== poiHeatmapRequestId) return;
+    if (requestId!==poiHeatmapRequestId) return;
     poiHeatmapLayer?.hide();
-    showToast(error.message || '高德热力图加载失败，请移动地图重试', 6500);
+    showToast(error.message || '热力图加载失败，请移动地图重试',6500);
   }
-}
-
-function worldPopTileUrl(x, y, z) {
-  const tileCount = 2 ** z;
-  const lonWest = x / tileCount * 360 - 180;
-  const lonEast = (x + 1) / tileCount * 360 - 180;
-  const latNorth = Math.atan(Math.sinh(Math.PI * (1 - 2 * y / tileCount))) * 180 / Math.PI;
-  const latSouth = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 1) / tileCount))) * 180 / Math.PI;
-  const mercatorX = (longitude) => longitude * 20037508.342789244 / 180;
-  const mercatorY = (latitude) => Math.log(Math.tan((90 + Math.max(-85.05112878, Math.min(85.05112878, latitude))) * Math.PI / 360)) * 20037508.342789244 / Math.PI;
-  const query = new URLSearchParams({
-    bbox: [mercatorX(lonWest), mercatorY(latSouth), mercatorX(lonEast), mercatorY(latNorth)].join(','),
-    bboxSR: '3857',
-    imageSR: '3857',
-    size: '256,256',
-    format: 'png32',
-    time: String(Date.UTC(WORLDPOP_DATA_YEAR, 0, 1)),
-    noData: '0',
-    noDataInterpretation: 'esriNoDataMatchAll',
-    renderingRule: JSON.stringify(WORLDPOP_RENDERING_RULE),
-    f: 'image',
-  });
-  return WORLDPOP_IMAGE_SERVICE + '?' + query.toString();
-}
-
-function setWorldPopEnabled(enabled) {
-  elements.worldPopLegend.hidden = !enabled;
-  if (!map) return;
-  if (enabled && !worldPopLayer) {
-    worldPopLayer = new AMap.TileLayer({
-      getTileUrl: worldPopTileUrl,
-      tileSize: 256,
-      zooms: [3, 18],
-      opacity: 0.48,
-      zIndex: 16,
-    });
-    map.add(worldPopLayer);
-  }
-  if (enabled) worldPopLayer?.show();
-  else worldPopLayer?.hide();
 }
 
 function setSelectedOverlay(value) {
   activeOverlay = value;
   void setPoiHeatmapEnabled(value === 'heatmap');
-  setWorldPopEnabled(value === 'population');
+  elements.worldPopLegend.hidden = !['population','light'].includes(value);
+  elements.worldPopLegend.classList.toggle('light-legend',value==='light');
+  localGrids.schedule(true);
   void setHeritageSitesEnabled(value === 'heritage');
   fitReachToMap();
 }
@@ -982,10 +937,28 @@ async function calculateReach() {
     renderReach(data, maxMinutes);
     elements.calculateButton.textContent = '正在统计覆盖人口…';
     try {
-      const population = await estimateCoveredPopulation(data.shapes, maxMinutes, thisController.signal);
-      if (thisController.signal.aborted) return;
+      const {signal}=thisController;
+      const online=new AbortController();
+      const stop=()=>online.abort();
+      signal.addEventListener('abort',stop,{once:true});
+      const timeout=setTimeout(stop,6000);
+      let population, source;
+      try {
+        population=await estimateCoveredPopulation(data.shapes,maxMinutes,online.signal);
+        source='WorldPop 2020 年 100 米总人口栅格估算';
+      } catch (error) {
+        if (signal.aborted) return;
+        population=await localGrids.estimate(worldPopGeometry(data.shapes,maxMinutes).rings,signal);
+        source='本地 Kontur 2023 年约 500 米栅格估算';
+        if (!signal.aborted) showToast('已使用'+source+'覆盖人口');
+      } finally {
+        clearTimeout(timeout);
+        signal.removeEventListener('abort',stop);
+      }
+      if (signal.aborted) return;
       elements.populationValue.textContent = formatPopulation(population);
-      elements.populationValue.title = 'WorldPop ' + WORLDPOP_DATA_YEAR + ' 年 100 米总人口栅格估算';
+      elements.populationValue.title = source;
+      elements.populationValue.parentElement.title = source;
     } catch (populationError) {
       if (populationError.name === 'AbortError') throw populationError;
       elements.populationValue.textContent = '—';
