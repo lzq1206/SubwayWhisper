@@ -10,12 +10,11 @@
 - **地图底图**：使用高德地图 JS API 标准底图。高德 JS API 当前没有单独的公交专用地理底图样式；地图保留默认道路、兴趣点与公交 / 地铁站点标注，通勤边界作为半透明覆盖层绘制。
 - 面积根据最外层多边形计算，仅用于概览。可覆盖人口优先按同一最外层边界统计 WorldPop 2020 年 100 米总人口栅格像元值并取整显示，是模型估算而非实时人口。Valhalla 公共演示服务遵循公平使用限制，服务繁忙或限流时可以稍后重试；公开应用请求带有 `X-Client-Id` 标识。
 - **IP 初始位置**：高德 `AMap.CitySearch` 按 IP 返回城市与城市范围；初始标记采用返回范围中心，只是城市级近似点，不等同设备 GPS 定位。点击地图或使用右下角定位按钮可修正出发点。
-- **公园热力图**选择图层后点击「查询当前区域公园」。每次只查询第一页，最多 50 个采样点，移动或缩放地图不会触发搜索。页面内保留最近写入的 40 个区域结果，新查询间隔至少 30 秒。采样点反映公园分布，不代表人流。
 - **人口图**随站点保存，东经 72–136°、北纬 16–56° 以 0.005° 网格显示，其他地方或大范围使用 1/16° 概览。原始数据为 [© Kontur 2023-11-01](https://www.kontur.io/datasets/population-dataset/)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），源自 GHSL、Meta、Microsoft Buildings、Copernicus、LINZ、OpenStreetMap，经 [world-population-globe 的 H3 R8 数据](https://github.com/Zeevmala/world-population-globe/tree/798489accc429ae14486216adf5f0a79346ff806/public/data/tiles/r8) 重采样并轻度平滑，按球面网格面积换算为人/平方公里。覆盖人口统计优先用 WorldPop，失败或超过 6 秒时在精细区内用本地网格和通勤圈交集估算。两种模型的年份、精度不同。
 - **光污染地图**使用 [Falchi 等 2016 世界夜空亮度图集](https://doi.org/10.5880/GFZ.1.4.2016.001)（[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)，限非商业使用），经 MeteorWhisper 换算为天顶 SQM 并在此重采样、切片。左暗右亮，数值越大越暗。全球概览覆盖南纬 59° 至北纬 85°，东亚精细区约 1 km。数据不反映实时天气或灯光变化。
-- 两种栅格按视野从 data/maps 加载，4° 分块，单屏超过 16 块时使用概览。重建需 numpy、scipy、Pillow、pyarrow，运行 `python scripts/build_grids.py /path/to/world-population-globe/public/data /path/to/MeteorWhisper/data`。底图与公园检索仍需高德网络服务。
+- 两种栅格按视野从 data/maps 加载，4° 分块，单屏超过 16 块时使用概览。重建需 numpy、scipy、Pillow、pyarrow，运行 `python scripts/build_grids.py /path/to/world-population-globe/public/data /path/to/MeteorWhisper/data`。底图仍需高德网络服务。
 - **全国重点文保单位**：默认关闭；开启后按 [CulturalWhisper](https://github.com/lzq1206/CulturalWhisper) 的显示规则绘制 5,066 个点位：颜色从红到蓝对应第一批至第八批，圆形、方形、菱形、三角形和六边形对应文物类别；放大至城市级且可见点位不拥挤时显示名称。数据依据 [国家文物局全国重点文物保护单位名单](https://gl.ncha.gov.cn/#/public-service)，覆盖 1961–2019 年公布批次。数据文件按需加载，坐标在前端转换为高德地图使用的 GCJ-02 坐标。
-- **地图叠加**：底部控制区中的下拉菜单可选择不显示叠加、公园热力图、人口图、光污染地图或全国重点文保单位；同一时间只显示一种叠加。出行方式按钮与叠加选择器并排，底部控制区整体可展开或收起；通勤结果行显示“交通等时圈每10分钟一个色彩梯度”提示，计算结果及数据来源默认折叠。
+- **地图叠加**：底部控制区中的下拉菜单可选择不显示叠加、人口图、光污染地图或全国重点文保单位；同一时间只显示一种叠加。出行方式按钮与叠加选择器并排，底部控制区整体可展开或收起；通勤结果行显示“交通等时圈每10分钟一个色彩梯度”提示，计算结果及数据来源默认折叠。
 
 ## 高德 Key
 
@@ -23,8 +22,6 @@ Web 端 JS API Key 和 JS API 安全密钥由前端直接使用，会出现在�
 
 - [高德 JS API Key 准备](https://lbs.amap.com/api/javascript-api-v2/prerequisites)
 - [高德 JS API 安全密钥](https://lbs.amap.com/api/javascript-api-v2/guide/abc/jscode)
-- [高德自有数据热力图示例](https://lbs.amap.com/demo/javascript-api/example/selflayer/heatmap)
-- [高德 PlaceSearch 参考](https://lbs.amap.com/api/maps-javascript-api/reference/search/placesearch)
 - [WorldPop 100 米人口密度数据服务](https://worldpop.arcgis.com/arcgis/rest/services/WorldPop_Population_Density_100m/ImageServer)
 - [WorldPop 100 米总人口数据服务](https://worldpop.arcgis.com/arcgis/rest/services/WorldPop_Total_Population_100m/ImageServer)
 - [WorldPop 全球人口数据说明](https://hub.worldpop.org/)

@@ -53,14 +53,12 @@
               <label class="field-label" for="map-overlay">地图叠加</label>
               <select id="map-overlay" aria-label="选择一个地图叠加图层">
                 <option value="none">无</option>
-                <option value="heatmap">公园热力图</option>
                 <option value="population">人口图</option>
                 <option value="light">光污染地图</option>
                 <option value="heritage">文保图</option>
               </select>
             </section>
           </div>
-          <button id="search-parks" type="button" hidden style="width:100%;padding:9px;border:1px solid #b2cdd7;border-radius:10px;background:#eff8fa;color:#14546a;cursor:pointer">查询当前区域公园</button>
           <div class="time-calculate-row">
             <section class="time-section" aria-labelledby="time-heading">
               <div class="time-heading-row">
@@ -105,7 +103,7 @@
                 </div>
               </section>
               <div class="panel-footer">
-                <p>IP 默认点为高德返回的城市范围中心，仅供起点参考，点击地图可调整。公交边界使用高德官方到达圈；骑行和驾车边界按 OpenStreetMap 路网计算，不含实时路况。可覆盖人口优先按 WorldPop 2020 年 100 米栅格估算，服务不可用时在精细覆盖区改用本地 Kontur 估算。人口图采用 <a href="https://www.kontur.io/datasets/population-dataset/">© Kontur 2023</a> 人口数据（<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>），已重采样。光污染地图采用 <a href="https://doi.org/10.5880/GFZ.1.4.2016.001">Falchi 等 2016 世界夜空亮度图集</a>（<a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>），已换算为天顶 SQM，非实时。公园热力图展示上次手动查询的最多 50 个公园采样点，移动地图后可重新查询，不代表实时人流。文保图层数据来自 <a href="https://github.com/lzq1206/CulturalWhisper" target="_blank" rel="noreferrer">CulturalWhisper</a>，据 <a href="https://gl.ncha.gov.cn/#/public-service" target="_blank" rel="noreferrer">国家文物局全国重点文物保护单位名单</a>整理，数据批次覆盖 1961–2019 年。路网数据：<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap 贡献者</a> / Valhalla。</p>
+                <p>IP 默认点为高德返回的城市范围中心，仅供起点参考，点击地图可调整。公交边界使用高德官方到达圈；骑行和驾车边界按 OpenStreetMap 路网计算，不含实时路况。可覆盖人口优先按 WorldPop 2020 年 100 米栅格估算，服务不可用时在精细覆盖区改用本地 Kontur 估算。人口图采用 <a href="https://www.kontur.io/datasets/population-dataset/">© Kontur 2023</a> 人口数据（<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>），已重采样。光污染地图采用 <a href="https://doi.org/10.5880/GFZ.1.4.2016.001">Falchi 等 2016 世界夜空亮度图集</a>（<a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>），已换算为天顶 SQM，非实时。文保图层数据来自 <a href="https://github.com/lzq1206/CulturalWhisper" target="_blank" rel="noreferrer">CulturalWhisper</a>，据 <a href="https://gl.ncha.gov.cn/#/public-service" target="_blank" rel="noreferrer">国家文物局全国重点文物保护单位名单</a>整理，数据批次覆盖 1961–2019 年。路网数据：<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap 贡献者</a> / Valhalla。</p>
               </div>
             </div>
           </details>
@@ -134,6 +132,6 @@
     </script>
     <script src="https://webapi.amap.com/maps?v=1.4.15&amp;key=ebf71458914b86f761fb304433202fa0&amp;plugin=AMap.ArrivalRange,AMap.Scale"></script>
     <script src="grids.js?v=1" defer></script>
-    <script src="app.js?v=parks2" defer></script>
+    <script src="app.js?v=overlays3" defer></script>
   </body>
 </html>

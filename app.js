@@ -36,8 +36,6 @@ let activeMode = 'transit';
 let activeOverlay = 'none';
 let toastTimeout = 0;
 let activeController = null;
-let poiHeatmapLayer = null;
-let poiHeatmapRequestId = 0;
 let heritageSites = null;
 let heritageLoadPromise = null;
 let heritageBatchLabels = [];
@@ -200,107 +198,8 @@ function updateTimeLabel() {
   updateRangeTrack();
 }
 
-function loadAmapPlugins(plugins) {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const timeoutId = window.setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      reject(new Error('高德地图插件加载超时，请稍后重试'));
-    }, 12000);
-
-    try {
-      map.plugin(plugins, () => {
-        if (settled) return;
-        settled = true;
-        window.clearTimeout(timeoutId);
-        resolve();
-      });
-    } catch (error) {
-      window.clearTimeout(timeoutId);
-      reject(error);
-    }
-  });
-}
-
-function searchHeatmapBounds(bounds) {
-  return new Promise((resolve, reject) => {
-    const timeout = window.setTimeout(() => reject(new Error('高德热力图查询超时，请稍后重试')), 12000);
-    const search = new AMap.PlaceSearch({ type: '公园', pageSize: 50, pageIndex: 1, extensions: 'base', showCover: false });
-    search.searchInBounds('公园', bounds, (status, result) => {
-      window.clearTimeout(timeout);
-      if (status === 'no_data') resolve({ pois: [], count: 0 });
-      else if (status === 'complete') resolve(result?.poiList || { pois: [], count: 0 });
-      else reject(new Error(result?.info || '高德热力图查询失败'));
-    });
-  });
-}
-
-const parkButton = document.querySelector('#search-parks');
-const parkCache = new Map();
-let parkBusy = false;
-let nextParkSearch = 0;
-
-async function searchParks() {
-  if (!map || activeOverlay !== 'heatmap' || parkBusy) return;
-  const bounds = map.getBounds();
-  const corners = [bounds.getSouthWest(), bounds.getNorthEast()];
-  const key = corners.flatMap(p => [p.getLng(), p.getLat()])
-    .map(value => value.toFixed(5)).join(',');
-  const cached = parkCache.get(key);
-  const wait = nextParkSearch - Date.now();
-  if (!cached && wait > 0) {
-    showToast('请在 ' + Math.ceil(wait / 1000) + ' 秒后再查询公园');
-    return;
-  }
-
-  parkBusy = true;
-  parkButton.disabled = true;
-  parkButton.textContent = '正在查询公园…';
-  const requestId = ++poiHeatmapRequestId;
-  try {
-    let points = cached;
-    if (!points) {
-      await loadAmapPlugins(['AMap.Heatmap', 'AMap.PlaceSearch']);
-      if (requestId !== poiHeatmapRequestId) return;
-      nextParkSearch = Date.now() + 30000;
-      const result = await searchHeatmapBounds(bounds);
-      points = (result.pois || []).filter(poi => poi.location).map(({ location }) => ({
-        lng: location.getLng(),
-        lat: location.getLat(),
-        count: 1,
-      })).filter(point => Number.isFinite(point.lng) && Number.isFinite(point.lat));
-      if (parkCache.size >= 40) parkCache.delete(parkCache.keys().next().value);
-      parkCache.set(key, points);
-    }
-    if (requestId !== poiHeatmapRequestId) return;
-    if (!points.length) {
-      poiHeatmapLayer?.hide();
-      showToast('查询区域内未找到公园');
-      return;
-    }
-    if (!poiHeatmapLayer) {
-      poiHeatmapLayer = new AMap.Heatmap(map, { radius: 25, opacity: [0, 0.8], zooms: [3, 20], zIndex: 28 });
-    }
-    poiHeatmapLayer.setDataSet({ data: points, max: 2 });
-    poiHeatmapLayer.show();
-    showToast('公园热力图 · ' + points.length + ' 个采样点' + (cached ? '（已缓存）' : ''));
-  } catch (error) {
-    if (requestId === poiHeatmapRequestId) showToast(error.message || '公园查询失败', 6500);
-  } finally {
-    parkBusy = false;
-    parkButton.disabled = false;
-    parkButton.textContent = '查询当前区域公园';
-  }
-}
-
-parkButton.addEventListener('click', searchParks);
-
 function setSelectedOverlay(value) {
   activeOverlay = value;
-  ++poiHeatmapRequestId;
-  parkButton.hidden = value !== 'heatmap';
-  poiHeatmapLayer?.hide();
   elements.worldPopLegend.hidden = !['population','light'].includes(value);
   elements.worldPopLegend.classList.toggle('light-legend',value==='light');
   localGrids.schedule(true);
