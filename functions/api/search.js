@@ -7,7 +7,7 @@ export async function onRequestOptions({ request }) {
 export async function onRequestGet(context) {
   const { request, env } = context;
   if (!isOriginAllowed(request)) return jsonResponse(request, { error: true, message: '请求来源不允许' }, 403);
-  if (!(await rateLimit(context, 'search', 30, 60))) {
+  if (!(await rateLimit(context, 'search', 5, 60))) {
     return jsonResponse(request, { error: true, message: '搜索太频繁，请稍后再试' }, 429);
   }
 
